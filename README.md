@@ -1,36 +1,130 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Podcasty Polskie Radio — player audio/wideo
 
-## Getting Started
+Aplikacja webowa z **własnym** playerem audio/wideo (bez gotowych wrapperów typu
+`react-player` / `video.js`). Wyświetla listę odcinków podcastów Polskiego Radia,
+odtwarza audio lub wideo na podstawie danych z API i linkuje tytuł odcinka do
+strony produkcyjnej na `polskieradio.pl`.
 
-First, run the development server:
+## Stack
+
+- **Next.js 16** (App Router) + **React 19** + **TypeScript**
+- **pnpm** / **Node 24**
+- **TanStack Query** — pobieranie i cache danych
+- **zod** — walidacja odpowiedzi API
+- **Tailwind CSS v4** + **shadcn/ui** — UI
+- Player oparty wyłącznie o natywne `<audio>` / `<video>`
+
+## Uruchomienie
+
+### Wymagania
+
+- Node 24, pnpm (`corepack enable`)
+
+### Tryb deweloperski
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Aplikacja: [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Zmienne środowiskowe (`.env`, przykład w `.env.example`):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+NEXT_PUBLIC_API_BASE_URL=https://cms-gateway.polskieradio.pl/dev-proxy
+```
 
-## Learn More
+### Produkcja (Docker)
 
-To learn more about Next.js, take a look at the following resources:
+`NEXT_PUBLIC_*` jest wstrzykiwane na etapie builda, dlatego URL API przekazujemy
+jako `--build-arg` (Dockerfile ma sensowny default dla środowiska testowego):
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+docker build \
+  --build-arg NEXT_PUBLIC_API_BASE_URL=https://cms-gateway.polskieradio.pl/dev-proxy \
+  -t pr-player .
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+docker run -p 3000:3000 pr-player
+```
 
-## Deploy on Vercel
+Obraz korzysta z `output: 'standalone'` i startuje przez `node server.js`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Produkcja bez Dockera
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+pnpm build
+node .next/standalone/server.js
+# (statyki/public kopiowane są automatycznie w obrazie Dockera; lokalnie:
+#  cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/)
+```
+
+## Architektura i decyzje
+
+### Warstwa danych
+
+- **`lib/api.ts`** — jedyna warstwa dotykająca `fetch`. Buduje URL-e, mapuje błędy
+  HTTP na `ApiError` i waliduje odpowiedzi przez **zod** (`lib/types.ts`).
+  Reszta aplikacji nie zna szczegółów transportu.
+- **TanStack Query** zamiast pobierania całości po stronie serwera. Lista to
+  `useInfiniteQuery` („Pokaż więcej”), a **adresy mediów rozwiązywane są leniwie**
+  — request do `/audio/{id}` lub `/video/{id}` leci dopiero po wybraniu odcinka i
+  jest cache'owany. Dzięki temu nie pobieramy 20 niepotrzebnych zasobów z góry.
+- **Prefetch pierwszej strony (20 odcinków) na serwerze** — `app/page.tsx` (RSC)
+  robi `prefetchInfiniteQuery` + `dehydrate` → `HydrationBoundary`. Lista renderuje
+  się od razu (dobry first paint, działające linki w SSR), a klient bezszwowo
+  przejmuje cache.
+
+### Kluczowy szczegół API — host odtwarzania
+
+Endpointy `/audio/{id}` i `/video/{id}` zwracają `uri`, którego host
+(`dev-cms-gateway.polskieradio.pl`) **przekierowuje przeglądarkę na stronę główną**
+i nie jest odtwarzalny. Realne bajty serwuje publiczny host bramki
+(`cms-gateway.polskieradio.pl`) pod **tą samą ścieżką** — zwraca `206 Partial
+Content` z `accept-ranges: bytes` (działa seek) i otwartym CORS. Przepisaniem hosta
+zajmuje się `toPlayableUrl()` w `lib/media-url.ts` (origin pochodzi z
+`NEXT_PUBLIC_API_BASE_URL`).
+
+### Player (własny)
+
+- **`components/player/use-player.ts`** — bezgłowy hook nad natywnym elementem
+  media (callback ref). Obsługuje play/pause, seek, czas, głośność/mute oraz błędy
+  odtwarzania (`error`). Przeżywa podmianę elementu przy przełączaniu audio↔wideo,
+  przenosząc ustawienia głośności.
+- **`components/player/player-controls.tsx`** — kontrolki (shadcn `Slider`,
+  `Button`, ikony `lucide`).
+- **`components/mini-player.tsx`** — **sticky mini-player** na dole ekranu. Rozwiązuje
+  zasób przez `useMediaAsset`, przełącza audio↔wideo gdy odcinek ma oba formaty.
+- Media to progresywne pliki `.wav` / `.mp4` (nie HLS), więc wystarcza natywny tag
+  z `Range`/seek — `hls.js` nie był potrzebny.
+
+### Obsługa stanów
+
+- **Lista:** ładowanie (skeletony), błąd API (komunikat + „Spróbuj ponownie”),
+  pusta lista.
+- **Player:** ładowanie zasobu, brak mediów / niedostępny format, błąd wczytania
+  (z „Ponów”), błąd odtwarzania z natywnego elementu.
+
+### Responsywność
+
+Lista: 1 kolumna (mobile) → 2 → 3 (desktop). Mini-player dopasowuje kontrolki
+(suwak głośności chowany na małych ekranach).
+
+## Co pominięto (świadomie)
+
+Opcjonalne rozszerzenia (napisy WebVTT, HLS, dostępność klawiaturowa) zostały
+pominięte w tej iteracji. Dane do napisów (`transcription.vttUri`) są już parsowane
+w schemacie, więc dołożenie `<track>` to mały krok.
+
+## Czas
+
+Około **6–8 godzin** (rozeznanie w API, architektura, implementacja, Docker, dokumentacja).
+
+## Odtworzenie repo z bundla
+
+```bash
+git clone pr-player-zadanie_hryniewicz.bundle pr-player-zadanie
+cd pr-player-zadanie
+pnpm install
+pnpm dev
+```
