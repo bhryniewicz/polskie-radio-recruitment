@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { AlertCircle, Headphones, Loader2, Video, X } from "lucide-react";
@@ -18,7 +18,9 @@ export function MiniPlayer() {
   const { selected, close } = usePlayerSelection();
   if (!selected) return null;
   // Key by episode id so player + format state reset on each new selection.
-  return <MiniPlayerPanel key={selected.id} episode={selected} onClose={close} />;
+  return (
+    <MiniPlayerPanel key={selected.id} episode={selected} onClose={close} />
+  );
 }
 
 function MiniPlayerPanel({
@@ -35,13 +37,60 @@ function MiniPlayerPanel({
   const externalId =
     kind === "audio" ? episode.externalAudioId : episode.externalVideoId;
 
-  const assetQuery = useQuery(
-    mediaAssetOptions(kind, externalId ?? undefined),
-  );
+  const assetQuery = useQuery(mediaAssetOptions(kind, externalId ?? undefined));
   const player = usePlayer();
 
+  // Keyboard shortcuts for the player region. We defer to native behaviour when
+  // a control (button/slider/link) is focused so we don't double-handle keys.
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const interactive = (event.target as HTMLElement).closest(
+      'button, a, input, [role="slider"]',
+    );
+    switch (event.key) {
+      case " ":
+        if (interactive) return;
+        event.preventDefault();
+        player.togglePlay();
+        break;
+      case "ArrowLeft":
+        if (interactive) return;
+        event.preventDefault();
+        player.skip(-5);
+        break;
+      case "ArrowRight":
+        if (interactive) return;
+        event.preventDefault();
+        player.skip(5);
+        break;
+      case "ArrowUp":
+        if (interactive) return;
+        event.preventDefault();
+        player.adjustVolume(0.1);
+        break;
+      case "ArrowDown":
+        if (interactive) return;
+        event.preventDefault();
+        player.adjustVolume(-0.1);
+        break;
+      case "m":
+      case "M":
+        player.toggleMute();
+        break;
+      case "c":
+      case "C":
+        if (player.state.hasCaptions) player.toggleCaptions();
+        break;
+    }
+  };
+
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80">
+    <div
+      role="region"
+      aria-label={`Odtwarzacz: ${episode.title}`}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 backdrop-blur outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset supports-backdrop-filter:bg-background/80"
+    >
       <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-6">
         {/* Header: meta + format toggle + close */}
         <div className="mb-3 flex items-center gap-3">
@@ -76,7 +125,11 @@ function MiniPlayerPanel({
           </div>
 
           {hasAudio && hasVideo && (
-            <div className="flex shrink-0 overflow-hidden rounded-md border">
+            <div
+              role="radiogroup"
+              aria-label="Format odtwarzania"
+              className="flex shrink-0 overflow-hidden rounded-md border"
+            >
               <FormatButton
                 active={kind === "audio"}
                 onClick={() => setKind("audio")}
@@ -106,12 +159,15 @@ function MiniPlayerPanel({
         {/* Video stage (only for video format, once the asset resolves) */}
         {kind === "video" && assetQuery.isSuccess && (
           <div className="mb-3 flex justify-center">
-            <div className="aspect-video max-h-[38vh] w-full max-w-xl overflow-hidden rounded-lg bg-black">
+            <div className="relative aspect-video max-h-[38vh] w-full max-w-xl overflow-hidden rounded-lg bg-black">
               <MediaElement
                 asset={assetQuery.data}
                 kind="video"
                 setMediaRef={player.setMediaRef}
               />
+              {player.state.captionsOn && player.state.captionText && (
+                <CaptionOverlay text={player.state.captionText} />
+              )}
             </div>
           </div>
         )}
@@ -125,6 +181,15 @@ function MiniPlayerPanel({
           />
         )}
 
+        {/* Caption line for audio (video shows its own overlay above) */}
+        {kind === "audio" &&
+          player.state.captionsOn &&
+          player.state.captionText && (
+            <p className="mb-2 rounded-md bg-muted px-3 py-2 text-center text-sm whitespace-pre-line">
+              {player.state.captionText}
+            </p>
+          )}
+
         {/* States */}
         {!externalId ? (
           <StatusRow
@@ -137,7 +202,7 @@ function MiniPlayerPanel({
             text="Ładowanie odtwarzacza…"
           />
         ) : assetQuery.isError ? (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3" role="alert">
             <StatusRow
               icon={<AlertCircle className="size-4 text-destructive" />}
               text="Nie udało się wczytać materiału."
@@ -152,6 +217,7 @@ function MiniPlayerPanel({
           </div>
         ) : player.state.error ? (
           <StatusRow
+            role="alert"
             icon={<AlertCircle className="size-4 text-destructive" />}
             text={player.state.error}
           />
@@ -159,6 +225,16 @@ function MiniPlayerPanel({
           <PlayerControls player={player} />
         )}
       </div>
+    </div>
+  );
+}
+
+function CaptionOverlay({ text }: { text: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center px-3">
+      <span className="rounded bg-black/70 px-2 py-1 text-center text-sm text-white whitespace-pre-line">
+        {text}
+      </span>
     </div>
   );
 }
@@ -177,8 +253,9 @@ function FormatButton({
   return (
     <button
       type="button"
+      role="radio"
+      aria-checked={active}
       onClick={onClick}
-      aria-pressed={active}
       className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium transition-colors ${
         active
           ? "bg-primary text-primary-foreground"
@@ -194,12 +271,18 @@ function FormatButton({
 function StatusRow({
   icon,
   text,
+  role,
 }: {
   icon: React.ReactNode;
   text: string;
+  role?: "alert";
 }) {
   return (
-    <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+    <div
+      role={role}
+      aria-live="polite"
+      className="flex items-center gap-2 py-2 text-sm text-muted-foreground"
+    >
       {icon}
       {text}
     </div>
