@@ -13,10 +13,12 @@ RUN pnpm install --frozen-lockfile
 
 # --- Build ------------------------------------------------------------------
 FROM base AS builder
-# NEXT_PUBLIC_* values are inlined at build time, so the API URL must be present
+# NEXT_PUBLIC_* values are inlined at build time, so the URLs must be present
 # during `next build`. Override with --build-arg as needed.
 ARG NEXT_PUBLIC_API_BASE_URL=https://cms-gateway.polskieradio.pl/dev-proxy
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
+ARG NEXT_PUBLIC_MEDIA_BASE_URL=https://cdn6.polskieradio.pl
+ENV NEXT_PUBLIC_MEDIA_BASE_URL=$NEXT_PUBLIC_MEDIA_BASE_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build

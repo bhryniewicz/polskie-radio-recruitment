@@ -78,12 +78,16 @@ node .next/standalone/server.js
 ### Kluczowy szczegół API — host odtwarzania
 
 Endpointy `/audio/{id}` i `/video/{id}` zwracają `uri`, którego host
-(`dev-cms-gateway.polskieradio.pl`) **przekierowuje przeglądarkę na stronę główną**
-i nie jest odtwarzalny. Realne bajty serwuje publiczny host bramki
-(`cms-gateway.polskieradio.pl`) pod **tą samą ścieżką** — zwraca `206 Partial
-Content` z `accept-ranges: bytes` (działa seek) i otwartym CORS. Przepisaniem hosta
-zajmuje się `toPlayableUrl()` w `lib/media-url.ts` (origin pochodzi z
-`NEXT_PUBLIC_API_BASE_URL`).
+(`dev-cms-gateway.polskieradio.pl`) jest **dostępny tylko z sieci wewnętrznej**
+Polskiego Radia i **przekierowuje publiczne przeglądarki na stronę główną** — nie
+jest odtwarzalny. Realne bajty serwuje **osobny publiczny CDN**
+(`cdn6.polskieradio.pl`) pod **tą samą ścieżką** `/cms/dev/...` — zwraca `206
+Partial Content` z `accept-ranges: bytes` (działa seek) i otwartym CORS. Przepisaniem
+originu zajmuje się `toPlayableUrl()` w `lib/media-url.ts`.
+
+To **inny host niż API** (API serwuje JSON, CDN serwuje media), dlatego ma własną
+zmienną `NEXT_PUBLIC_MEDIA_BASE_URL` (domyślnie `https://cdn6.polskieradio.pl`) —
+niezależną od `NEXT_PUBLIC_API_BASE_URL`.
 
 ### Player (własny)
 
