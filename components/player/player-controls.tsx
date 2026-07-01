@@ -1,6 +1,6 @@
 "use client";
 
-import { Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Captions, CaptionsOff, Pause, Play, Volume2, VolumeX } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -13,8 +13,10 @@ function single(value: number | readonly number[]): number {
 }
 
 export function PlayerControls({ player }: { player: Player }) {
-  const { state, togglePlay, seek, setVolume, toggleMute } = player;
-  const { playing, currentTime, duration, volume, muted } = state;
+  const { state, togglePlay, seek, setVolume, toggleMute, toggleCaptions } =
+    player;
+  const { playing, currentTime, duration, volume, muted, hasCaptions, captionsOn } =
+    state;
 
   return (
     <div className="flex w-full items-center gap-3">
@@ -49,6 +51,24 @@ export function PlayerControls({ player }: { player: Player }) {
       <span className="w-10 shrink-0 text-xs text-muted-foreground tabular-nums">
         {formatTime(duration)}
       </span>
+
+      {hasCaptions && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-9 shrink-0"
+          onClick={toggleCaptions}
+          aria-label="Napisy"
+          aria-pressed={captionsOn}
+          title="Napisy"
+        >
+          {captionsOn ? (
+            <Captions className="size-5" />
+          ) : (
+            <CaptionsOff className="size-5" />
+          )}
+        </Button>
+      )}
 
       <div className="hidden items-center gap-2 sm:flex">
         <Button

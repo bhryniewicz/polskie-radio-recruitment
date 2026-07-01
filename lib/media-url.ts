@@ -28,6 +28,21 @@ export function toPlayableUrl(uri: string): string {
   }
 }
 
+/**
+ * WebVTT subtitles for an asset. NOTE: the asset's `transcription.vttUri` field
+ * 404s; the real file lives next to the media file. So we take the media `uri`,
+ * swap its filename for `transcription.vtt`, and rewrite onto the playable host.
+ */
+export function toSubtitleUrl(mediaUri: string): string | null {
+  try {
+    const url = new URL(mediaUri);
+    const dir = url.pathname.replace(/\/[^/]*$/, "");
+    return `${playableOrigin()}${dir}/transcription.vtt`;
+  } catch {
+    return null;
+  }
+}
+
 /** Production episode page on polskieradio.pl (we do not build our own page). */
 export function episodeProductionUrl(
   podcastSlug: string,
