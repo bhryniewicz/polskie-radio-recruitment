@@ -95,8 +95,24 @@ zajmuje się `toPlayableUrl()` w `lib/media-url.ts` (origin pochodzi z
   `Button`, ikony `lucide`).
 - **`components/mini-player.tsx`** — **sticky mini-player** na dole ekranu. Rozwiązuje
   zasób przez `useMediaAsset`, przełącza audio↔wideo gdy odcinek ma oba formaty.
-- Media to progresywne pliki `.wav` / `.mp4` (nie HLS), więc wystarcza natywny tag
-  z `Range`/seek — `hls.js` nie był potrzebny.
+- **Autoplay + zachowanie czasu przy przełączaniu formatów.** Hook trzyma
+  „intencję" (`{ time, playing }`) w refie, który przeżywa remont elementu media.
+  Po `loadedmetadata` odtwarzanie wznawia się od tej samej pozycji — dzięki temu
+  przejście audio↔wideo jest bezszwowe, a start odcinka od razu gra (fallback jest
+  cichy, gdy przeglądarka zablokuje autoplay bez gestu użytkownika).
+- **Napisy WebVTT.** `<track kind="subtitles">` z `crossOrigin="anonymous"`.
+  Napisy renderujemy sami przez **TextTrack API** (`mode: "hidden"` + `cuechange`),
+  więc działają jednakowo dla audio i wideo (natywny render tekstu istnieje tylko
+  nad `<video>`). Uwaga: pole `transcription.vttUri` z API zwraca `404` — realny
+  plik `transcription.vtt` leży w **katalogu media** obok pliku audio/wideo, więc
+  adres wyliczamy z `uri` w `toSubtitleUrl()` (`lib/media-url.ts`).
+- **HLS (hls.js).** Aktualne dane to progresywne `.wav` / `.mp4`, ale gdy źródłem
+  jest playlista `.m3u8`, `media-element.tsx` podłącza `hls.js` — z wyjątkiem
+  przeglądarek z natywnym HLS (Safari), gdzie ustawiamy `src` wprost.
+- **Dostępność.** Mini-player to `role="region"` z obsługą klawiatury (Spacja =
+  play/pauza, ←/→ = ±5 s, ↑/↓ = głośność, `M` = mute, `C` = napisy; skróty nie
+  łapią, gdy fokus jest na kontrolce). Przełącznik formatów to `radiogroup`,
+  przyciski mają `aria-label`/`aria-pressed`, a komunikaty stanu `aria-live`.
 
 ### Obsługa stanów
 
@@ -110,11 +126,11 @@ zajmuje się `toPlayableUrl()` w `lib/media-url.ts` (origin pochodzi z
 Lista: 1 kolumna (mobile) → 2 → 3 (desktop). Mini-player dopasowuje kontrolki
 (suwak głośności chowany na małych ekranach).
 
-## Co pominięto (świadomie)
+### Ciągłość odtwarzania przy nawigacji
 
-Opcjonalne rozszerzenia (napisy WebVTT, HLS, dostępność klawiaturowa) zostały
-pominięte w tej iteracji. Dane do napisów (`transcription.vttUri`) są już parsowane
-w schemacie, więc dołożenie `<track>` to mały krok.
+Mini-player żyje w `app/layout.tsx` (nad `children`), więc nawigacja klienta między
+`/` a `/o-aplikacji` **nie przerywa odtwarzania** — element media pozostaje
+zamontowany. `components/site-header.tsx` demonstruje to linkami w layoucie.
 
 ## Czas
 
