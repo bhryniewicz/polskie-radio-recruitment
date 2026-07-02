@@ -1,11 +1,18 @@
 "use client";
 
-import { Captions, CaptionsOff, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import {
+  Captions,
+  CaptionsOff,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { formatTime } from "@/utils/format";
-import { usePlayer } from "@/context/player-context";
+import { useMediaController } from "@/context/media-controller-context";
 
 /** base-ui Slider reports `number | readonly number[]`; we always use one thumb. */
 function single(value: number | readonly number[]): number {
@@ -14,9 +21,16 @@ function single(value: number | readonly number[]): number {
 
 export function PlayerControls() {
   const { state, togglePlay, seek, setVolume, toggleMute, toggleCaptions } =
-    usePlayer();
-  const { playing, currentTime, duration, volume, muted, hasCaptions, captionsOn } =
-    state;
+    useMediaController();
+  const {
+    playing,
+    currentTime,
+    duration,
+    volume,
+    muted,
+    hasCaptions,
+    captionsOn,
+  } = state;
 
   return (
     <div className="flex w-full items-center gap-3">
@@ -27,11 +41,7 @@ export function PlayerControls() {
         onClick={togglePlay}
         aria-label={playing ? "Pauza" : "Odtwórz"}
       >
-        {playing ? (
-          <Pause className="size-5" />
-        ) : (
-          <Play className="size-5" />
-        )}
+        {playing ? <Pause className="size-5" /> : <Play className="size-5" />}
       </Button>
 
       <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
@@ -70,7 +80,7 @@ export function PlayerControls() {
         </Button>
       )}
 
-      <div className="hidden items-center gap-2 sm:flex">
+      <div className="group hidden items-center sm:flex">
         <Button
           size="icon"
           variant="ghost"
@@ -84,15 +94,17 @@ export function PlayerControls() {
             <Volume2 className="size-5" />
           )}
         </Button>
-        <Slider
-          value={[muted ? 0 : volume]}
-          min={0}
-          max={1}
-          step={0.05}
-          onValueChange={(value) => setVolume(single(value))}
-          aria-label="Głośność"
-          className="w-24"
-        />
+        <div className="w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover:w-24 group-hover:opacity-100 group-focus-within:w-24 group-focus-within:opacity-100">
+          <Slider
+            value={[muted ? 0 : volume]}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={(value) => setVolume(single(value))}
+            aria-label="Głośność"
+            className="w-24 pl-2"
+          />
+        </div>
       </div>
     </div>
   );

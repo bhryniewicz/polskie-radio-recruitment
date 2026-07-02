@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { usePlayer } from "@/context/player-context";
+import { useMediaController } from "@/context/media-controller-context";
 import { toPlayableUrl } from "../utils/media-url";
 import type { MediaAsset, MediaKind } from "../types/media-asset";
 
@@ -19,7 +19,7 @@ interface MediaElementProps {
  * `crossOrigin` is required for the cross-origin track.
  */
 export function MediaElement({ asset, kind }: MediaElementProps) {
-  const { setMediaRef } = usePlayer();
+  const { setMediaRef } = useMediaController();
 
   // Play the file the API gives us as-is. Some audio assets return an
   // `audio.wav` uri whose bytes are MPEG-in-WAV (fmt code 0x0050) — undecodable

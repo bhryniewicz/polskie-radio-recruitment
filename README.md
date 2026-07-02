@@ -113,8 +113,8 @@ i remontuje element (dowód w runtime, nie założenie). Pliki podane wprost jak
 
 ### Player (własny)
 
-- **`src/context/player-context.tsx`** — bezgłowy kontroler nad natywnym elementem
-  media (callback ref), udostępniony przez `PlayerProvider` + hook `usePlayer`.
+- **`src/context/media-controller-context.tsx`** — bezgłowy kontroler nad natywnym elementem
+  media (callback ref), udostępniony przez `MediaControllerProvider` + hook `useMediaController`.
   Obsługuje play/pause, seek, czas, głośność/mute oraz błędy odtwarzania (`error`).
   Przeżywa podmianę elementu przy przełączaniu audio↔wideo, przenosząc ustawienia.
 - **`src/features/player/components/player-controls.tsx`** — kontrolki (shadcn

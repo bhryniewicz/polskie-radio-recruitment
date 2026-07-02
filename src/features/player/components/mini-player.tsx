@@ -7,7 +7,10 @@ import { AlertCircle, Headphones, Loader2, Video, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { usePlayerSelection } from "@/context/player-selection-context";
-import { PlayerProvider, usePlayer } from "@/context/player-context";
+import {
+  MediaControllerProvider,
+  useMediaController,
+} from "@/context/media-controller-context";
 import { episodeProductionUrl } from "@/utils/urls";
 import type { Episode } from "@/types/episode";
 import { MediaElement } from "./media-element";
@@ -19,11 +22,11 @@ export function MiniPlayer() {
   const { selected, close } = usePlayerSelection();
   if (!selected) return null;
   // Key by episode id so player + format state reset on each new selection.
-  // PlayerProvider owns the single media controller for this subtree.
+  // MediaControllerProvider owns the single media controller for this subtree.
   return (
-    <PlayerProvider key={selected.id}>
+    <MediaControllerProvider key={selected.id}>
       <MiniPlayerPanel episode={selected} onClose={close} />
-    </PlayerProvider>
+    </MediaControllerProvider>
   );
 }
 
@@ -42,16 +45,20 @@ function MiniPlayerPanel({
     kind === "audio" ? episode.externalAudioId : episode.externalVideoId;
 
   const assetQuery = useQuery(mediaAssetOptions(kind, externalId ?? undefined));
-  const player = usePlayer();
+  const {
+    state: { playing, hasCaptions, captionsOn, captionText, error },
+    togglePlay,
+    skip,
+    adjustVolume,
+    toggleMute,
+    toggleCaptions,
+  } = useMediaController();
   const { bindPlayer } = usePlayerSelection();
 
   // Publish live transport state so episode cards can reflect play/pause.
   useEffect(() => {
-    bindPlayer({
-      playing: player.state.playing,
-      togglePlay: player.togglePlay,
-    });
-  }, [bindPlayer, player.state.playing, player.togglePlay]);
+    bindPlayer({ playing, togglePlay });
+  }, [bindPlayer, playing, togglePlay]);
 
   // Keyboard shortcuts for the player region. We defer to native behaviour when
   // a control (button/slider/link) is focused so we don't double-handle keys.
@@ -63,35 +70,35 @@ function MiniPlayerPanel({
       case " ":
         if (interactive) return;
         event.preventDefault();
-        player.togglePlay();
+        togglePlay();
         break;
       case "ArrowLeft":
         if (interactive) return;
         event.preventDefault();
-        player.skip(-5);
+        skip(-5);
         break;
       case "ArrowRight":
         if (interactive) return;
         event.preventDefault();
-        player.skip(5);
+        skip(5);
         break;
       case "ArrowUp":
         if (interactive) return;
         event.preventDefault();
-        player.adjustVolume(0.1);
+        adjustVolume(0.1);
         break;
       case "ArrowDown":
         if (interactive) return;
         event.preventDefault();
-        player.adjustVolume(-0.1);
+        adjustVolume(-0.1);
         break;
       case "m":
       case "M":
-        player.toggleMute();
+        toggleMute();
         break;
       case "c":
       case "C":
-        if (player.state.hasCaptions) player.toggleCaptions();
+        if (hasCaptions) toggleCaptions();
         break;
     }
   };
@@ -184,9 +191,9 @@ function MiniPlayerPanel({
         )}
 
         {/* Single caption line, shared by audio and video formats */}
-        {player.state.captionsOn && player.state.captionText && (
+        {captionsOn && captionText && (
           <p className="mb-2 rounded-md bg-muted px-3 py-2 text-center text-sm whitespace-pre-line">
-            {player.state.captionText}
+            {captionText}
           </p>
         )}
 
@@ -215,11 +222,11 @@ function MiniPlayerPanel({
               Ponów
             </Button>
           </div>
-        ) : player.state.error ? (
+        ) : error ? (
           <StatusRow
             role="alert"
             icon={<AlertCircle className="size-4 text-destructive" />}
-            text={player.state.error}
+            text={error}
           />
         ) : (
           <PlayerControls />

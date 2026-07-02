@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-export interface PlayerState {
+export interface MediaControllerState {
   playing: boolean;
   currentTime: number;
   duration: number;
@@ -24,8 +24,8 @@ export interface PlayerState {
   error: string | null;
 }
 
-export interface Player {
-  state: PlayerState;
+export interface MediaController {
+  state: MediaControllerState;
   /** Callback ref to attach to the native `<audio>`/`<video>` element. */
   setMediaRef: (el: HTMLMediaElement | null) => void;
   togglePlay: () => void;
@@ -39,7 +39,7 @@ export interface Player {
   toggleCaptions: () => void;
 }
 
-const INITIAL_STATE: PlayerState = {
+const INITIAL_STATE: MediaControllerState = {
   playing: false,
   currentTime: 0,
   duration: 0,
@@ -52,14 +52,21 @@ const INITIAL_STATE: PlayerState = {
 };
 
 /**
- * Headless audio/video controller built directly on a native media element —
- * no third-party player. Uses a callback ref so it survives the element being
+ * Shares a single headless media controller with the mini-player subtree so
+ * `<MediaElement>`, `<PlayerControls>` and the panel itself each read the same
+ * transport state via `useMediaController()` — no prop drilling.
+ */
+const MediaControllerContext = createContext<MediaController | null>(null);
+
+/**
+ * Owns a single media controller built directly on a native media element — no
+ * third-party player. Uses a callback ref so it survives the element being
  * swapped (e.g. toggling audio ↔ video), carrying volume/mute across swaps.
  *
- * Runs once inside `PlayerProvider`; components read the shared instance through
- * the `usePlayer` hook rather than receiving it as a prop.
+ * Runs once here; components read the shared instance through the
+ * `useMediaController` hook rather than receiving it as a prop.
  */
-function useMediaController(): Player {
+export function MediaControllerProvider({ children }: { children: ReactNode }) {
   const elementRef = useRef<HTMLMediaElement | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
   // Persisted across element swaps so the new element inherits the settings.
@@ -71,7 +78,7 @@ function useMediaController(): Player {
   // Captions on/off persists across element swaps too.
   const captionsRef = useRef({ on: false });
 
-  const [state, setState] = useState<PlayerState>(INITIAL_STATE);
+  const [state, setState] = useState<MediaControllerState>(INITIAL_STATE);
 
   const setMediaRef = useCallback((el: HTMLMediaElement | null) => {
     detachRef.current?.();
@@ -274,7 +281,7 @@ function useMediaController(): Player {
     }));
   }, []);
 
-  return {
+  const controller: MediaController = {
     state,
     setMediaRef,
     togglePlay,
@@ -285,31 +292,25 @@ function useMediaController(): Player {
     toggleMute,
     toggleCaptions,
   };
-}
 
-/**
- * Holds a single media controller instance and shares it with the mini-player
- * subtree so `<MediaElement>`, `<PlayerControls>` and the panel itself each read
- * the same transport state via `usePlayer()` — no prop drilling.
- */
-export const PlayerContext = createContext<Player | null>(null);
-
-export function PlayerProvider({ children }: { children: ReactNode }) {
-  const player = useMediaController();
   return (
-    <PlayerContext.Provider value={player}>{children}</PlayerContext.Provider>
+    <MediaControllerContext.Provider value={controller}>
+      {children}
+    </MediaControllerContext.Provider>
   );
 }
 
 /**
  * Read the shared media controller. Any component rendered inside
- * `PlayerProvider` can call this to drive/observe playback without the player
- * being threaded through props.
+ * `MediaControllerProvider` can call this to drive/observe playback without the
+ * controller being threaded through props.
  */
-export function usePlayer(): Player {
-  const ctx = useContext(PlayerContext);
+export function useMediaController(): MediaController {
+  const ctx = useContext(MediaControllerContext);
   if (!ctx) {
-    throw new Error("usePlayer must be used within a PlayerProvider");
+    throw new Error(
+      "useMediaController must be used within a MediaControllerProvider",
+    );
   }
   return ctx;
 }
