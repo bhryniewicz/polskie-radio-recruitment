@@ -30,7 +30,7 @@ const PlayerSelectionContext = createContext<PlayerSelection | null>(null);
 
 export function PlayerSelectionProvider({ children }: { children: ReactNode }) {
   const [selected, setSelected] = useState<Episode | null>(null);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState<boolean>(false);
   const toggleRef = useRef<() => void>(() => {});
 
   const bindPlayer = useCallback(

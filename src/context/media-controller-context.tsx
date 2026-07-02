@@ -70,13 +70,19 @@ export function MediaControllerProvider({ children }: { children: ReactNode }) {
   const elementRef = useRef<HTMLMediaElement | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
   // Persisted across element swaps so the new element inherits the settings.
-  const settingsRef = useRef({ volume: 1, muted: false });
+  const settingsRef = useRef<{ volume: number; muted: boolean }>({
+    volume: 1,
+    muted: false,
+  });
   // Carries playback position + play intent across element swaps (audio ↔
   // video) within the same episode. Starts with `playing: true` so the first
   // mount autoplays (the selection itself was a user gesture).
-  const intentRef = useRef({ time: 0, playing: true });
+  const intentRef = useRef<{ time: number; playing: boolean }>({
+    time: 0,
+    playing: true,
+  });
   // Captions on/off persists across element swaps too.
-  const captionsRef = useRef({ on: false });
+  const captionsRef = useRef<{ on: boolean }>({ on: false });
 
   const [state, setState] = useState<MediaControllerState>(INITIAL_STATE);
 

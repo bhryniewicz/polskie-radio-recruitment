@@ -33,7 +33,10 @@ export function MediaElement({ asset, kind }: MediaElementProps) {
 
   // Fallback state is scoped to the current asset: when `asset.uri` changes we
   // reset it during render (React's recommended pattern — no effect needed).
-  const [fallback, setFallback] = useState({ uri: asset.uri, useMp3: false });
+  const [fallback, setFallback] = useState<{ uri: string; useMp3: boolean }>({
+    uri: asset.uri,
+    useMp3: false,
+  });
   if (fallback.uri !== asset.uri) {
     setFallback({ uri: asset.uri, useMp3: false });
   }
