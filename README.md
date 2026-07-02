@@ -32,7 +32,10 @@ Aplikacja: [http://localhost:3000](http://localhost:3000).
 Zmienne środowiskowe (`.env`, przykład w `.env.example`):
 
 ```bash
+# JSON API (metadane odcinków i zasobów)
 NEXT_PUBLIC_API_BASE_URL=https://cms-gateway.polskieradio.pl/dev-proxy
+# publiczny CDN z bajtami mediów (osobny host; domyślnie cdn6.polskieradio.pl)
+NEXT_PUBLIC_MEDIA_BASE_URL=https://cdn6.polskieradio.pl
 ```
 
 ### Produkcja (Docker)
@@ -61,19 +64,26 @@ node .next/standalone/server.js
 
 ## Architektura i decyzje
 
+Kod jest ułożony **feature-first** pod `src/`: współdzielone rzeczy w
+`src/lib`, `src/config`, `src/utils`, `src/components/ui`, a logika domenowa w
+`src/features/{episodes,player}` (własne `api/`, `components/`, `types/`,
+`utils/`). Kontroler odtwarzacza i wybór odcinka żyją w `src/context`.
+
 ### Warstwa danych
 
-- **`lib/api.ts`** — jedyna warstwa dotykająca `fetch`. Buduje URL-e, mapuje błędy
-  HTTP na `ApiError` i waliduje odpowiedzi przez **zod** (`lib/types.ts`).
-  Reszta aplikacji nie zna szczegółów transportu.
+- **`src/lib/api-client.ts`** — jedyna warstwa dotykająca `fetch` (`getJson` +
+  `ApiError`, mapowanie błędów HTTP). Feature'owe moduły `api/` dokładają tylko
+  ścieżki i walidację **zod** (`src/features/player/types/media-asset.ts`,
+  `src/types/episode.ts`). Reszta aplikacji nie zna szczegółów transportu.
 - **TanStack Query** zamiast pobierania całości po stronie serwera. Lista to
-  `useInfiniteQuery` („Pokaż więcej”), a **adresy mediów rozwiązywane są leniwie**
-  — request do `/audio/{id}` lub `/video/{id}` leci dopiero po wybraniu odcinka i
-  jest cache'owany. Dzięki temu nie pobieramy 20 niepotrzebnych zasobów z góry.
-- **Prefetch pierwszej strony (20 odcinków) na serwerze** — `app/page.tsx` (RSC)
-  robi `prefetchInfiniteQuery` + `dehydrate` → `HydrationBoundary`. Lista renderuje
-  się od razu (dobry first paint, działające linki w SSR), a klient bezszwowo
-  przejmuje cache.
+  `useInfiniteQuery` („Pokaż więcej”, `src/features/episodes/api/get-episodes.ts`),
+  a **adresy mediów rozwiązywane są leniwie** — request do `/audio/{id}` lub
+  `/video/{id}` (`src/features/player/api/get-media-asset.ts`) leci dopiero po
+  wybraniu odcinka i jest cache'owany. Nie pobieramy 20 zasobów z góry.
+- **Prefetch pierwszej strony (20 odcinków) na serwerze** — `src/app/page.tsx`
+  (RSC) robi `prefetchInfiniteQuery` + `dehydrate` → `HydrationBoundary`. Lista
+  renderuje się od razu (dobry first paint, działające linki w SSR), a klient
+  bezszwowo przejmuje cache.
 
 ### Kluczowy szczegół API — host odtwarzania
 
@@ -83,23 +93,36 @@ Polskiego Radia i **przekierowuje publiczne przeglądarki na stronę główną**
 jest odtwarzalny. Realne bajty serwuje **osobny publiczny CDN**
 (`cdn6.polskieradio.pl`) pod **tą samą ścieżką** `/cms/dev/...` — zwraca `206
 Partial Content` z `accept-ranges: bytes` (działa seek) i otwartym CORS. Przepisaniem
-originu zajmuje się `toPlayableUrl()` w `lib/media-url.ts`.
+originu zajmuje się `toPlayableUrl()` w `src/features/player/utils/media-url.ts`
+(przenosi `pathname` na origin CDN, w razie potrzeby dokłada prefiks `/cms/dev`).
 
 To **inny host niż API** (API serwuje JSON, CDN serwuje media), dlatego ma własną
 zmienną `NEXT_PUBLIC_MEDIA_BASE_URL` (domyślnie `https://cdn6.polskieradio.pl`) —
 niezależną od `NEXT_PUBLIC_API_BASE_URL`.
 
+### Drugi szczegół API — pliki `.wav` to MPEG-in-WAV
+
+Część zasobów audio zwraca `uri` z plikiem `audio.wav`, ale to **MPEG opakowany w
+kontener WAV** (`fmt` z kodem formatu `0x0050` = `WAVE_FORMAT_MPEG`) — żadna
+przeglądarka tego nie zdekoduje przez `<audio>`. W tym samym katalogu leży jednak
+odtwarzalny bliźniak `audio.mp3` (`206`, `audio/mpeg`). Dlatego
+`media-element.tsx` gra plik **tak jak podało API**, a dopiero **gdy element
+faktycznie zgłosi `error`** i źródłem był `.wav`, podmienia `src` na `audio.mp3`
+i remontuje element (dowód w runtime, nie założenie). Pliki podane wprost jako
+`.mp3` / `.mp4` grają od razu, bez podmiany.
+
 ### Player (własny)
 
-- **`components/player/use-player.ts`** — bezgłowy hook nad natywnym elementem
-  media (callback ref). Obsługuje play/pause, seek, czas, głośność/mute oraz błędy
-  odtwarzania (`error`). Przeżywa podmianę elementu przy przełączaniu audio↔wideo,
-  przenosząc ustawienia głośności.
-- **`components/player/player-controls.tsx`** — kontrolki (shadcn `Slider`,
-  `Button`, ikony `lucide`).
-- **`components/mini-player.tsx`** — **sticky mini-player** na dole ekranu. Rozwiązuje
-  zasób przez `useMediaAsset`, przełącza audio↔wideo gdy odcinek ma oba formaty.
-- **Autoplay + zachowanie czasu przy przełączaniu formatów.** Hook trzyma
+- **`src/context/player-context.tsx`** — bezgłowy kontroler nad natywnym elementem
+  media (callback ref), udostępniony przez `PlayerProvider` + hook `usePlayer`.
+  Obsługuje play/pause, seek, czas, głośność/mute oraz błędy odtwarzania (`error`).
+  Przeżywa podmianę elementu przy przełączaniu audio↔wideo, przenosząc ustawienia.
+- **`src/features/player/components/player-controls.tsx`** — kontrolki (shadcn
+  `Slider`, `Button`, ikony `lucide`).
+- **`src/features/player/components/mini-player.tsx`** — **sticky mini-player** na
+  dole ekranu. Rozwiązuje zasób przez `mediaAssetOptions`, przełącza audio↔wideo
+  gdy odcinek ma oba formaty.
+- **Autoplay + zachowanie czasu przy przełączaniu formatów.** Kontroler trzyma
   „intencję" (`{ time, playing }`) w refie, który przeżywa remont elementu media.
   Po `loadedmetadata` odtwarzanie wznawia się od tej samej pozycji — dzięki temu
   przejście audio↔wideo jest bezszwowe, a start odcinka od razu gra (fallback jest
@@ -107,12 +130,9 @@ niezależną od `NEXT_PUBLIC_API_BASE_URL`.
 - **Napisy WebVTT.** `<track kind="subtitles">` z `crossOrigin="anonymous"`.
   Napisy renderujemy sami przez **TextTrack API** (`mode: "hidden"` + `cuechange`),
   więc działają jednakowo dla audio i wideo (natywny render tekstu istnieje tylko
-  nad `<video>`). Uwaga: pole `transcription.vttUri` z API zwraca `404` — realny
-  plik `transcription.vtt` leży w **katalogu media** obok pliku audio/wideo, więc
-  adres wyliczamy z `uri` w `toSubtitleUrl()` (`lib/media-url.ts`).
-- **HLS (hls.js).** Aktualne dane to progresywne `.wav` / `.mp4`, ale gdy źródłem
-  jest playlista `.m3u8`, `media-element.tsx` podłącza `hls.js` — z wyjątkiem
-  przeglądarek z natywnym HLS (Safari), gdzie ustawiamy `src` wprost.
+  nad `<video>`). Adres pliku bierzemy z pola `transcription.vttUri` i puszczamy
+  przez ten sam `toPlayableUrl()` (podmiana hosta na CDN + prefiks `/cms/dev`);
+  obecność `vttUri` bramkuje `<track>` (brak pola → brak napisów).
 - **Dostępność.** Mini-player to `role="region"` z obsługą klawiatury (Spacja =
   play/pauza, ←/→ = ±5 s, ↑/↓ = głośność, `M` = mute, `C` = napisy; skróty nie
   łapią, gdy fokus jest na kontrolce). Przełącznik formatów to `radiogroup`,
@@ -132,9 +152,9 @@ Lista: 1 kolumna (mobile) → 2 → 3 (desktop). Mini-player dopasowuje kontrolk
 
 ### Ciągłość odtwarzania przy nawigacji
 
-Mini-player żyje w `app/layout.tsx` (nad `children`), więc nawigacja klienta między
-`/` a `/o-aplikacji` **nie przerywa odtwarzania** — element media pozostaje
-zamontowany. `components/site-header.tsx` demonstruje to linkami w layoucie.
+Mini-player jest montowany w `src/app/layout.tsx` (nad `children`), więc pozostaje
+zamontowany ponad zawartością strony — nawigacja klienta w obrębie layoutu **nie
+przerywa odtwarzania**, bo element media nie jest odmontowywany.
 
 ## Czas
 
