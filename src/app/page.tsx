@@ -1,8 +1,8 @@
 import { HydrationBoundary, dehydrate } from "@tanstack/react-query";
 
-import { EpisodeList } from "@/components/episode-list";
-import { episodesInfiniteOptions } from "@/lib/queries";
-import { getQueryClient } from "@/lib/query-client";
+import { EpisodeList } from "@/features/episodes/components/episode-list";
+import { episodesInfiniteOptions } from "@/features/episodes/api/get-episodes";
+import { getQueryClient } from "@/lib/react-query";
 
 export default async function Home() {
   // Prefetch the first page (20 episodes) on the server, then hand the cache to

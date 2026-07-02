@@ -2,10 +2,10 @@
 
 import { AlertCircle } from "lucide-react";
 
-import { EpisodeCard } from "@/components/episode-card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useEpisodes } from "@/lib/queries";
+import { EpisodeCard } from "./episode-card";
+import { useEpisodes } from "../api/get-episodes";
 
 export function EpisodeList() {
   const {

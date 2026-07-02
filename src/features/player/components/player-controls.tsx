@@ -4,17 +4,17 @@ import { Captions, CaptionsOff, Pause, Play, Volume2, VolumeX } from "lucide-rea
 
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { formatTime } from "@/lib/format";
-import type { Player } from "./use-player";
+import { formatTime } from "@/utils/format";
+import { usePlayer } from "@/context/player-context";
 
 /** base-ui Slider reports `number | readonly number[]`; we always use one thumb. */
 function single(value: number | readonly number[]): number {
   return Array.isArray(value) ? value[0] : (value as number);
 }
 
-export function PlayerControls({ player }: { player: Player }) {
+export function PlayerControls() {
   const { state, togglePlay, seek, setVolume, toggleMute, toggleCaptions } =
-    player;
+    usePlayer();
   const { playing, currentTime, duration, volume, muted, hasCaptions, captionsOn } =
     state;
 

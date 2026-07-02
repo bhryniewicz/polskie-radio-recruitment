@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 export interface PlayerState {
   playing: boolean;
@@ -48,8 +55,11 @@ const INITIAL_STATE: PlayerState = {
  * Headless audio/video controller built directly on a native media element —
  * no third-party player. Uses a callback ref so it survives the element being
  * swapped (e.g. toggling audio ↔ video), carrying volume/mute across swaps.
+ *
+ * Runs once inside `PlayerProvider`; components read the shared instance through
+ * the `usePlayer` hook rather than receiving it as a prop.
  */
-export function usePlayer(): Player {
+function useMediaController(): Player {
   const elementRef = useRef<HTMLMediaElement | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
   // Persisted across element swaps so the new element inherits the settings.
@@ -275,4 +285,31 @@ export function usePlayer(): Player {
     toggleMute,
     toggleCaptions,
   };
+}
+
+/**
+ * Holds a single media controller instance and shares it with the mini-player
+ * subtree so `<MediaElement>`, `<PlayerControls>` and the panel itself each read
+ * the same transport state via `usePlayer()` — no prop drilling.
+ */
+export const PlayerContext = createContext<Player | null>(null);
+
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const player = useMediaController();
+  return (
+    <PlayerContext.Provider value={player}>{children}</PlayerContext.Provider>
+  );
+}
+
+/**
+ * Read the shared media controller. Any component rendered inside
+ * `PlayerProvider` can call this to drive/observe playback without the player
+ * being threaded through props.
+ */
+export function usePlayer(): Player {
+  const ctx = useContext(PlayerContext);
+  if (!ctx) {
+    throw new Error("usePlayer must be used within a PlayerProvider");
+  }
+  return ctx;
 }

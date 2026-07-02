@@ -1,23 +1,23 @@
 "use client";
 
 import Image from "next/image";
-import { Headphones, Play, Video } from "lucide-react";
+import { Headphones, Pause, Play, Video } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { usePlayerSelection } from "@/components/player/player-context";
-import { formatTime } from "@/lib/format";
-import { episodeProductionUrl } from "@/lib/media-url";
-import type { Episode } from "@/lib/types";
+import { usePlayerSelection } from "@/context/player-selection-context";
+import { formatTime } from "@/utils/format";
+import { episodeProductionUrl } from "@/utils/urls";
+import type { Episode } from "@/types/episode";
 
 export function EpisodeCard({ episode }: { episode: Episode }) {
-  const { selected, play } = usePlayerSelection();
+  const { selected, playing, play, toggle } = usePlayerSelection();
 
   const hasAudio = Boolean(episode.externalAudioId);
   const hasVideo = Boolean(episode.externalVideoId);
   const hasMedia = hasAudio || hasVideo;
   const isActive = selected?.id === episode.id;
+  const isPlaying = isActive && playing;
   const duration = episode.audioDuration ?? episode.videoDuration;
 
   return (
@@ -40,6 +40,24 @@ export function EpisodeCard({ episode }: { episode: Episode }) {
             <div className="flex size-full items-center justify-center text-muted-foreground">
               <Headphones className="size-6" />
             </div>
+          )}
+
+          {hasMedia && (
+            <button
+              type="button"
+              data-active={isActive}
+              onClick={() => (isActive ? toggle() : play(episode))}
+              aria-label={isPlaying ? "Wstrzymaj" : "Odtwórz"}
+              className="group absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none data-[active=true]:opacity-100"
+            >
+              <span className="flex size-9 items-center justify-center rounded-full bg-white/90 text-black shadow-sm transition-transform group-hover:scale-105">
+                {isPlaying ? (
+                  <Pause className="size-4 fill-current" />
+                ) : (
+                  <Play className="size-4 translate-x-px fill-current" />
+                )}
+              </span>
+            </button>
           )}
         </div>
 
@@ -72,17 +90,6 @@ export function EpisodeCard({ episode }: { episode: Episode }) {
                 {formatTime(duration)}
               </span>
             )}
-
-            <Button
-              size="sm"
-              variant={isActive ? "secondary" : "default"}
-              className="ml-auto gap-1.5"
-              disabled={!hasMedia}
-              onClick={() => play(episode)}
-            >
-              <Play className="size-3.5" />
-              {isActive ? "Odtwarzane" : hasMedia ? "Odtwórz" : "Brak mediów"}
-            </Button>
           </div>
         </div>
       </CardContent>

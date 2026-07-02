@@ -1,25 +1,29 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { AlertCircle, Headphones, Loader2, Video, X } from "lucide-react";
 
-import { usePlayerSelection } from "@/components/player/player-context";
-import { MediaElement } from "@/components/player/media-element";
-import { PlayerControls } from "@/components/player/player-controls";
-import { usePlayer } from "@/components/player/use-player";
 import { Button } from "@/components/ui/button";
-import { mediaAssetOptions } from "@/lib/queries";
-import { episodeProductionUrl } from "@/lib/media-url";
-import type { Episode, MediaKind } from "@/lib/types";
+import { usePlayerSelection } from "@/context/player-selection-context";
+import { PlayerProvider, usePlayer } from "@/context/player-context";
+import { episodeProductionUrl } from "@/utils/urls";
+import type { Episode } from "@/types/episode";
+import { MediaElement } from "./media-element";
+import { PlayerControls } from "./player-controls";
+import { mediaAssetOptions } from "../api/get-media-asset";
+import type { MediaKind } from "../types/media-asset";
 
 export function MiniPlayer() {
   const { selected, close } = usePlayerSelection();
   if (!selected) return null;
   // Key by episode id so player + format state reset on each new selection.
+  // PlayerProvider owns the single media controller for this subtree.
   return (
-    <MiniPlayerPanel key={selected.id} episode={selected} onClose={close} />
+    <PlayerProvider key={selected.id}>
+      <MiniPlayerPanel episode={selected} onClose={close} />
+    </PlayerProvider>
   );
 }
 
@@ -39,6 +43,15 @@ function MiniPlayerPanel({
 
   const assetQuery = useQuery(mediaAssetOptions(kind, externalId ?? undefined));
   const player = usePlayer();
+  const { bindPlayer } = usePlayerSelection();
+
+  // Publish live transport state so episode cards can reflect play/pause.
+  useEffect(() => {
+    bindPlayer({
+      playing: player.state.playing,
+      togglePlay: player.togglePlay,
+    });
+  }, [bindPlayer, player.state.playing, player.togglePlay]);
 
   // Keyboard shortcuts for the player region. We defer to native behaviour when
   // a control (button/slider/link) is focused so we don't double-handle keys.
@@ -160,35 +173,22 @@ function MiniPlayerPanel({
         {kind === "video" && assetQuery.isSuccess && (
           <div className="mb-3 flex justify-center">
             <div className="relative aspect-video max-h-[38vh] w-full max-w-xl overflow-hidden rounded-lg bg-black">
-              <MediaElement
-                asset={assetQuery.data}
-                kind="video"
-                setMediaRef={player.setMediaRef}
-              />
-              {player.state.captionsOn && player.state.captionText && (
-                <CaptionOverlay text={player.state.captionText} />
-              )}
+              <MediaElement asset={assetQuery.data} kind="video" />
             </div>
           </div>
         )}
 
         {/* Hidden audio element lives in the DOM so the hook can control it */}
         {kind === "audio" && assetQuery.isSuccess && (
-          <MediaElement
-            asset={assetQuery.data}
-            kind="audio"
-            setMediaRef={player.setMediaRef}
-          />
+          <MediaElement asset={assetQuery.data} kind="audio" />
         )}
 
-        {/* Caption line for audio (video shows its own overlay above) */}
-        {kind === "audio" &&
-          player.state.captionsOn &&
-          player.state.captionText && (
-            <p className="mb-2 rounded-md bg-muted px-3 py-2 text-center text-sm whitespace-pre-line">
-              {player.state.captionText}
-            </p>
-          )}
+        {/* Single caption line, shared by audio and video formats */}
+        {player.state.captionsOn && player.state.captionText && (
+          <p className="mb-2 rounded-md bg-muted px-3 py-2 text-center text-sm whitespace-pre-line">
+            {player.state.captionText}
+          </p>
+        )}
 
         {/* States */}
         {!externalId ? (
@@ -222,19 +222,9 @@ function MiniPlayerPanel({
             text={player.state.error}
           />
         ) : (
-          <PlayerControls player={player} />
+          <PlayerControls />
         )}
       </div>
-    </div>
-  );
-}
-
-function CaptionOverlay({ text }: { text: string }) {
-  return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center px-3">
-      <span className="rounded bg-black/70 px-2 py-1 text-center text-sm text-white whitespace-pre-line">
-        {text}
-      </span>
     </div>
   );
 }
