@@ -48,6 +48,10 @@ docker build \
   --build-arg NEXT_PUBLIC_API_BASE_URL=https://cms-gateway.polskieradio.pl/dev-proxy \
   -t pr-player .
 
+lub
+
+docker build -t pr-player .
+
 docker run -p 3000:3000 pr-player
 ```
 
@@ -159,12 +163,3 @@ przerywa odtwarzania**, bo element media nie jest odmontowywany.
 ## Czas
 
 Około **6–8 godzin** (rozeznanie w API, architektura, implementacja, Docker, dokumentacja).
-
-## Odtworzenie repo z bundla
-
-```bash
-git clone pr-player-zadanie_hryniewicz.bundle pr-player-zadanie
-cd pr-player-zadanie
-pnpm install
-pnpm dev
-```
