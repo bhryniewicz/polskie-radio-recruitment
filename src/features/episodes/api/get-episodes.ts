@@ -6,9 +6,9 @@ import {
 import { getJson } from "@/lib/api-client";
 import { episodeListSchema, type EpisodeList } from "@/types/episode";
 
-export const DEFAULT_PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 20;
 
-export const episodesKey = (pageSize: number) =>
+const episodesKey = (pageSize: number) =>
   ["episodes", { pageSize }] as const;
 
 /** Paginated podcast episodes (read models). */

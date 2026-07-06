@@ -1,7 +1,6 @@
 import {
   QueryClient,
   defaultShouldDehydrateQuery,
-  isServer,
 } from "@tanstack/react-query";
 
 /**
@@ -29,9 +28,6 @@ function makeQueryClient(): QueryClient {
 let browserQueryClient: QueryClient | undefined;
 
 export function getQueryClient(): QueryClient {
-  if (isServer) {
-    return makeQueryClient();
-  }
   browserQueryClient ??= makeQueryClient();
   return browserQueryClient;
 }

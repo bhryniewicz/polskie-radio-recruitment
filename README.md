@@ -162,4 +162,4 @@ przerywa odtwarzania**, bo element media nie jest odmontowywany.
 
 ## Czas
 
-Około **6–8 godzin** (rozeznanie w API, architektura, implementacja, Docker, dokumentacja).
+Około **8–10 godzin** (rozeznanie w API, architektura, implementacja, Docker, dokumentacja).
